@@ -3,6 +3,7 @@ from fractions import Fraction
 
 from ...quantum.exact import RationalMatrix
 from ...quantum.exact.algebra import identity, scale
+from ._bell import BELL_PROJECTORS
 from .model import (
     BobMove, Continuation, FinalMove, FirstMove, KrausTerm, LocalHistory, LocalStrategy,
     PrivateCase, TwoProverProtocol, TwoProverStrategy, TwoRoundProtocol,
@@ -102,10 +103,7 @@ def split_bell_label(memory="retain", *, independent=False):
     else:
         raise ValueError("memory must be retain, dephase, or reset")
 
-    # Φ+, Φ−, Ψ+, Ψ− in Q2 ⊗ Q1 order. Only their projectors must be rational.
-    kets = ((1, 0, 0, 1), (1, 0, 0, -1), (0, 1, 1, 0), (0, 1, -1, 0))
-    bells = tuple(scale(RationalMatrix(tuple(tuple(a*b for b in ket) for a in ket)),
-                        Fraction(1, 2)) for ket in kets)
+    bells = BELL_PROJECTORS  # Φ+, Φ−, Ψ+, Ψ− in Q2 ⊗ Q1 order.
     states = (scale(identity(4), Fraction(1, 4)),)*4 if independent else bells
     cases = tuple(PrivateCase(Fraction(1, 4), 0, rho,
                               (Continuation(0, _output_label(label, 1, 4)),))

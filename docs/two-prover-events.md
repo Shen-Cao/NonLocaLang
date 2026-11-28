@@ -66,7 +66,9 @@ one-prover dialect](protocol-events.md#writing-the-events-directly).
 - The verifier still scores with the effect at `cases[c].after_first[y].accept[z]`
   on its retained r. Unlike a Bob row, this private effect may vary with c and
   y even when v does not. The result includes every leaf with both its
-  unconditional probability and accepted mass.
+  unconditional probability and accepted mass. In the [retained-qubit phase
+  example](retained-verifier-phase.md), the entire answer distribution stays
+  fixed while the terminal verifier measurement distinguishes conjugate phases.
 
 ## What each question declaration means
 

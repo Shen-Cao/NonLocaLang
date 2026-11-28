@@ -30,6 +30,11 @@ correctly, even though his own question is still marginally fair. This is
 intentional communication through the verifier, not a violation of a
 no-signalling theorem.
 
+The [two-bit hypercube example](hypercube-replay.md) uses four shared Bob
+measurements across three different tests. It separates a stale Clifford
+frame or a flipped verifier-private parity bit from a change in the provers'
+tables.
+
 ## Wires, dispatch, and the checked quantity
 
 Pass `TwoProverProtocol(reference_dimension=..., alice_dimension=...,

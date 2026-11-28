@@ -7,7 +7,7 @@ from sympy import I, Matrix, Rational as Q, eye, im, re, zeros
 
 from nonlocalgames.protocols.interactive import (
     BobMove, Continuation, FirstMove, KrausTerm, PrivateCase, ReplayLimits,
-    TwoProverProtocol, TwoProverStrategy, replay_two_prover,
+    TwoProverProgram, TwoProverProtocol, TwoProverStrategy, replay_two_prover,
 )
 from nonlocalgames.quantum.exact import RationalMatrix
 
@@ -118,6 +118,7 @@ def test_each_mass_against_forward_oracle_with_private_mixtures_and_unequal_comp
     protocol = TwoProverProtocol(reference_dimension=2, alice_dimension=4, bob_dimension=3,
                                  cases=tuple(cases))
     report = replay_two_prover(protocol, strategy, limits=limits)
+    assert replay_two_prover(TwoProverProgram.from_tables(protocol, strategy), limits=limits) == report
     actual = [(t.private_case, t.alice_question, t.alice_answer, t.bob_question, t.bob_answer,
                t.probability, t.accepted_mass) for t in report.transcripts]
     assert catches_alice_conjugation and catches_bob_conjugation and catches_reference_conjugation

@@ -5,7 +5,9 @@ local tables**. Alice and Bob each act once, in that order. The verifier can
 send information from Alice to Bob by its choice of question; the strategy
 cannot add that channel on its own. This differs from [one-prover two-round
 replay](interactive-replay.md), where the same prover knows its first answer
-and retains its first quantum register.
+and retains its first quantum register. Use the [typed two-prover event
+form](two-prover-events.md) to check the role of each delivery or to require a
+Bob question fixed per private case.
 
 ```python
 from fractions import Fraction

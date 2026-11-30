@@ -8,7 +8,7 @@ import pytest
 
 from nonlocalgames.protocols.interactive import (
     BobMove, Continuation, FinalMove, FirstMove, KrausTerm, LocalHistory, PrivateCase,
-    ReplayLimits, TwoProverProtocol, TwoProverStrategy, replay, replay_two_prover,
+    ReplayLimits, TwoProverProgram, TwoProverProtocol, TwoProverStrategy, replay, replay_two_prover,
 )
 from nonlocalgames.protocols.interactive.examples import split_bell_label, two_prover_bit_relay
 from nonlocalgames.quantum.exact import ExactBudgetExceeded, RationalMatrix as M
@@ -156,7 +156,9 @@ def test_factorized_budget_boundaries_precede_dense_allocation(monkeypatch):
     b = replace(defaults.exact, max_joint_dimension=6, max_psd_size=12, max_events=8,
                 max_matrix_entries=106, max_scalar_bits=3, max_parties=2)
     limits = replace(defaults, exact=b, max_kraus_terms=2, max_dense_work=5530)
-    assert replay_two_prover(p, s, limits=limits).acceptance_probability == 1
+    program = TwoProverProgram.from_tables(p, s, bob_questions_by_case=(11, 11))
+    report = replay_two_prover(p, s, limits=limits)
+    assert report.acceptance_probability == 1 and replay_two_prover(program, limits=limits) == report
     module = import_module("nonlocalgames.protocols.interactive.two_prover")
     monkeypatch.setattr(module, "identity", lambda *a, **kw: pytest.fail("allocated before admission"))
     for small, reason in [
@@ -171,6 +173,8 @@ def test_factorized_budget_boundaries_precede_dense_allocation(monkeypatch):
     ]:
         with pytest.raises(ExactBudgetExceeded, match=reason):
             replay_two_prover(p, s, limits=small)
+        with pytest.raises(ExactBudgetExceeded, match=reason):
+            replay_two_prover(program, limits=small)
     for bad in (True, F(3, 2), -1, 0):
         with pytest.raises(ValueError, match="positive integers"):
             replay_two_prover(replace(p, bob_dimension=bad), s)

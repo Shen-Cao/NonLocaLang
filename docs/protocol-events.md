@@ -90,4 +90,6 @@ These checks constrain representable strategies in this trusted Python data
 model. They do not isolate Python construction code or prevent arbitrary caller
 side channels. This dialect has no general event interpreter, mid-protocol
 verifier channel, multiple independent provers, exchange format, optimizer or
-circuit-depth bound.
+circuit-depth bound. For separate Alice and Bob moves, use the [two-prover
+event dialect](two-prover-events.md), which does not hand Alice's local history
+or memory to Bob.

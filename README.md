@@ -21,6 +21,8 @@ General sequential protocols and general network optimization remain research ex
 
 In [Alice-then-Bob replay](docs/two-prover-replay.md), only Bob's delivered
 question selects his measurement, even when the verifier chose it from Alice's reply.
+Its [typed event form](docs/two-prover-events.md) can also require that the delivered
+question was fixed by the private case, without restricting the verifier's scoring rule.
 
 ## Quick start
 

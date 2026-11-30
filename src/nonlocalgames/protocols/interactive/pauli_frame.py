@@ -4,6 +4,7 @@ from typing import Literal
 
 from ...quantum.exact import RationalMatrix
 from ...quantum.exact.algebra import identity, kron, scale
+from ._bell import BELL_PROJECTORS
 from .model import (
     Continuation, FinalMove, FirstMove, KrausTerm, LocalHistory, LocalStrategy,
     PrivateCase, TwoRoundProtocol,
@@ -14,15 +15,8 @@ _BIT_PAIRS = ((0, 0), (0, 1), (1, 0), (1, 1))
 _Scoring = Literal["frame", "zero", "swapped"]
 
 
-def _bell_projector(p: int, q: int) -> RationalMatrix:
-    # (I ⊗ X^p Z^q)|Φ+>, before the common 1/sqrt(2) normalization.
-    sign = 1 - 2*q
-    ket = (1, 0, 0, sign) if p == 0 else (0, 1, sign, 0)
-    return RationalMatrix(tuple(tuple(Fraction(a*b, 2) for b in ket) for a in ket))
-
-
 def _verifier(scoring: _Scoring) -> TwoRoundProtocol:
-    phi = _bell_projector(0, 0)
+    phi = BELL_PROJECTORS[0]
     state = kron(phi, phi)  # A,L form the first pair; R,B the second.
     tests = (RationalMatrix(((0,),)), RationalMatrix(((1,),)))
     cases = []
@@ -43,7 +37,7 @@ def _verifier(scoring: _Scoring) -> TwoRoundProtocol:
 
 def _strategy(stale_right: bool) -> LocalStrategy:
     i2, i4 = identity(2), identity(4)
-    outcomes = tuple((KrausTerm(1, kron(kron(i2, _bell_projector(p, q)), i2)),)
+    outcomes = tuple((KrausTerm(1, kron(kron(i2, BELL_PROJECTORS[2*p + q]), i2)),)
                      for p, q in _BIT_PAIRS)
     z = (RationalMatrix(((1, 0), (0, 0))), RationalMatrix(((0, 0), (0, 1))))
     x = tuple(scale(RationalMatrix(((1, s), (s, 1))), Fraction(1, 2)) for s in (1, -1))

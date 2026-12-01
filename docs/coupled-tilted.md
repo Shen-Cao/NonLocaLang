@@ -17,6 +17,8 @@ From a checkout with the normal package dependencies installed, give the exporte
 a **new** output directory. It writes the verifier, raw evidence, and two strict
 gap definitions for each case. The verifier and claim CLI use the existing
 schemas and default budgets; a saved receipt is not an input proof.
+These standalone bundles are not run directories for
+[`weighted-chsh search`](weighted-chsh.md#searching-across-archived-grids).
 
 ```sh
 python scripts/coupled_tilted_fixtures.py output/coupled-tilted

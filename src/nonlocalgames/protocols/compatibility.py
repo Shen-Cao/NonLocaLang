@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from hashlib import sha256
 from math import prod
+from typing import Generic, TypeVar
 
 from ..claims.types import ExecutionStatus, TruthStatus
 from ..core.identity import canonical_json
@@ -18,8 +19,11 @@ RESOURCE = 'nonlocalgames.independent_classical_wiring.v1'
 QUERY = 'nonlocalgames.wiring_compatibility.v1'
 
 
+_Scalar = TypeVar("_Scalar")
+
+
 @dataclass(frozen=True)
-class WiringMarginalConflict:
+class WiringMarginalConflict(Generic[_Scalar]):
     """One output marginal differs across two routes with the same local input ports."""
     party: int
     sender: int
@@ -27,8 +31,8 @@ class WiringMarginalConflict:
     output: int
     first_route: tuple[int, ...]
     second_route: tuple[int, ...]
-    first_probability: Fraction
-    second_probability: Fraction
+    first_probability: _Scalar
+    second_probability: _Scalar
 
 
 @dataclass(frozen=True)
@@ -39,7 +43,7 @@ class WiringAssessment:
     truth: TruthStatus
     execution: ExecutionStatus
     rule: str
-    counterexample: WiringMarginalConflict | None = None
+    counterexample: WiringMarginalConflict[Fraction] | None = None
     strategy_id: str | None = None
     detail: str | None = None
     resource: str = field(default=RESOURCE, init=False)

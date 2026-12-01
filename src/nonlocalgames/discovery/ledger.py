@@ -511,10 +511,9 @@ def _load_observation(manifest, k, record, limit):
     if limit is None:
         game, _ = _weighted_record.validate_member_binding(manifest, k, record)
         if record['generation_error'] is None:
-            _weighted_record.check_screen_shape(record['screen'], manifest)
             budget = _weighted_record.admission_budget(manifest)
             artifacts = (evidence_from_dict(raw, max_bytes=budget.max_artifact_bytes) for raw in record['evidence'])
-            _weighted_record.validate_observed_assessment(record, artifacts, game=game, budget=budget)
+            _weighted_record.validate_observed_assessment(manifest, record, artifacts, game=game, budget=budget)
     else:
         result, review = _weighted_record.verify_member_assessment(
             manifest, k, record, limit, preserve_incomplete=True)
@@ -564,10 +563,12 @@ def load_ledger(
     """Load weighted CHSH archives and replay each observed member by default.
 
     With replay disabled, check checkpoint identities, evidence envelopes and
-    receipt bindings, and keep the archived verdicts and screen observations.
-    Only completed verifier assessments supply facts. Each archive's recorded
-    verification limits bound the caller's budget. Read stable archive directories
-    with a complete manifest and zero or more consecutive member checkpoints.
+    receipt/screen consistency, and keep the archived verdicts and screen
+    observations. budget is only for replay and cannot be supplied in observation
+    mode. Only completed verifier assessments supply facts. Each archive's
+    recorded verification limits bound the caller's budget. Read stable archive
+    directories with a complete manifest and zero or more consecutive member
+    checkpoints.
     max_members optionally bounds the total recorded members across the supplied
     archives. Exceeding it rejects the request before opening a member file;
     it does not truncate evidence or produce a partial resolution.
@@ -576,6 +577,8 @@ def load_ledger(
         raise TypeError('replay must be a Boolean')
     if budget is not None and not isinstance(budget, VerificationBudget):
         raise TypeError('Expected VerificationBudget for replay')
+    if budget is not None and not replay:
+        raise ValueError('budget requires replay=True')
     if max_members is not None and (type(max_members) is not int or max_members < 0):
         raise ValueError('max_members must be a nonnegative integer')
     if isinstance(paths, (str, PathLike)):

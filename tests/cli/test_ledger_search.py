@@ -1,9 +1,11 @@
+from hashlib import sha256
 import json
 import shutil
 
 import pytest
 
 from nonlocalgames.cli import main
+from nonlocalgames.core.identity import canonical_json
 from nonlocalgames.discovery.weighted_run import run_weighted_chsh
 
 
@@ -99,6 +101,49 @@ def test_observations_limits_and_empty_results_are_not_disproofs(grids, tmp_path
     absent = _search(capsys, grids, "--claim-id", "absent")
     assert absent["matched_questions"] == 0 and not absent["questions"]
     assert absent["ledger_summary"] == overview["ledger_summary"]
+
+
+@pytest.mark.parametrize("mode", ["observations-only", "limited-replay"])
+@pytest.mark.parametrize("change", ["wrong-value", "null", "missing"])
+def test_search_rejects_inconsistent_candidate_even_without_completed_replay(
+        grids, tmp_path, capsys, mode, change):
+    archive = shutil.copytree(grids[1], tmp_path / "mutated")
+    member = archive / "members/2.json"
+    row = _read(member)
+    screen = row["screen"]
+    assert row["p"] == "1/4" and screen["status"] == "completed"
+    assert row["assessment"]["intervals"][1]["lower"] == "3/4"
+    assert screen["candidate_gap"] == screen["value"] - 0.75
+
+    if mode == "observations-only":
+        options = ["--observations-only"]
+    else:
+        budget = tmp_path / "strict.json"
+        budget.write_text('{"max_strategies": 1}')
+        options = ["--budget", str(budget)]
+    result = _search(capsys, [archive], "--claim-id", row["claim_id"], *options)
+    q, = result["questions"]
+    origin, = q["occurrences"]
+    assert q["status"] == "unverified" and q["facts"] == []
+    assert origin["candidate_gap"] == screen["candidate_gap"]
+    assert origin["replay_execution"] == (None if mode == "observations-only" else "budget_exceeded")
+
+    if change == "missing":
+        del screen["candidate_gap"]
+    else:
+        screen["candidate_gap"] = 0.25 if change == "wrong-value" else None
+    del row["member_id"]
+    row["member_id"] = row["schema"] + ":" + sha256(canonical_json(row).encode()).hexdigest()
+    member.write_text(json.dumps(row))
+
+    with pytest.raises(SystemExit) as err:
+        _search(capsys, [archive], *options)
+    assert err.value.code == 2
+    captured = capsys.readouterr()
+    assert not captured.out and "invalid_evidence" in captured.err
+    assert all(s in captured.err for s in (row["run_id"], "k=2", row["member_id"]))
+    message = "Invalid numerical screen" if change == "missing" else "Numerical candidate gap differs"
+    assert message in captured.err
 
 
 def test_empty_run_keeps_its_pending_coverage_without_inventing_questions(tmp_path, capsys):

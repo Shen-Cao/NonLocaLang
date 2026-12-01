@@ -153,13 +153,17 @@ The manifest identifies the producer, methods and settings. Keep the raw
 archives: the search report is an index, not a replacement certificate.
 
 `archived_truth` and floating-point `candidate_gap` are observations, never
-proof. `--observations-only` checks bindings without replay and produces no
-facts. Alternatively, `--budget limits.json` sets tighter per-member replay
-limits; completed facts remain distinct from returned operational failures
-(`replay_execution`, `replay_issues`). A rejected archive or admission-limit
-exception aborts the request. In either mode, `--max-members N` optionally
-rejects a total exceeding N recorded members before reading member files; a
-small output page does not reduce that total. Neither limit bounds wall time.
+proof. Search checks that a completed screen's gap is its reported score minus
+the recorded local value (or null if generation failed), even if exact replay
+is skipped or limited. This checks the archive's arithmetic, not the original
+numerical solve. `--observations-only` produces no facts and cannot be combined
+with the replay `--budget limits.json` (`replay=False` and `budget` are likewise
+incompatible in Python). With replay, completed facts remain distinct from
+returned operational failures (`replay_execution`, `replay_issues`). A rejected
+archive or admission-limit exception aborts the request. In either mode,
+`--max-members N` optionally rejects a total exceeding N recorded members
+before reading member files; a small output page does not reduce that total.
+Neither limit bounds wall time.
 
 In Python the archive reader and search have the same semantics:
 

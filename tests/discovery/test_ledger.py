@@ -128,6 +128,11 @@ def test_observation_only_never_replays_or_promotes_receipts(archives, monkeypat
         assert question.facts == question.supporting_facts == question.verified_evidence == ()
 
 
+def test_observation_mode_rejects_replay_budget():
+    with pytest.raises(ValueError, match='budget requires replay=True'):
+        load_ledger([], replay=False, budget=VerificationBudget(max_strategies=1))
+
+
 def test_search_selects_whole_joined_questions_by_exact_identity(archives):
     ledger = load_ledger(archives)
     q = _at(ledger, Fraction(1, 4))

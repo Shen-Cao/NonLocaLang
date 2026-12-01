@@ -312,8 +312,8 @@ def _validate_weighted_check(check, artifact, raw_check, *, game, budget):
         raise ValueError(f'Invalid bounds or dimensions for the {checker} check')
 
 
-def validate_observed_assessment(record, artifacts, *, game, budget):
-    """Check the internal consistency of a weighted receipt. Proof still requires replay."""
+def validate_observed_assessment(manifest, record, artifacts, *, game, budget):
+    """Check receipt consistency and the screen's recorded arithmetic, not the solve."""
     artifacts = tuple(artifacts)
     # An interval can inherit a bound from either a wire scalar or a quantum score.
     assessment = assessment_from_dict(record['assessment'], claim_id=record['claim_id'],
@@ -354,6 +354,9 @@ def validate_observed_assessment(record, artifacts, *, game, budget):
         truth = TruthStatus.DISPROVED
     if assessment.truth != truth:
         raise ValueError('Archived truth differs from the strict gap verdict of its derived intervals')
+    # These are saved inputs to a subtraction, not independently checked scores.
+    # The screen remains an observation even when the receipt passed admission.
+    _check_screen(record['screen'], manifest, low.lower)
 
 
 def verify_member_assessment(manifest, k, record, budget, *,
@@ -376,8 +379,7 @@ def verify_member_assessment(manifest, k, record, budget, *,
     if preserve_incomplete:
         # A returned failure cannot reproduce the archived verdict. Validate its
         # observation before replay so even a failed attempt has a bound origin.
-        check_screen_shape(record['screen'], manifest)
-        validate_observed_assessment(record, artifacts, game=game, budget=admission_budget(manifest))
+        validate_observed_assessment(manifest, record, artifacts, game=game, budget=admission_budget(manifest))
     result = assess_gap(game, _CLAIM, artifacts, budget=budget)
     if preserve_incomplete and result.execution != ExecutionStatus.COMPLETED:
         return result, _review(binding, result, None, record['screen'])

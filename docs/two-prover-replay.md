@@ -33,9 +33,14 @@ intentional communication through the verifier, not a violation of a
 no-signalling theorem.
 
 The [two-bit hypercube example](hypercube-replay.md) uses four shared Bob
-measurements across three different tests. It separates a stale Clifford
-frame or a flipped verifier-private parity bit from a change in the provers'
-tables.
+measurements across three different tests. Its [trusted Type 2 readouts](type2-diagnostics.md)
+are a separate preparation diagnostic, not a change to the game.
+
+The [split-Bell preparation controls](split-bell-preparations.md) show why
+an exact transcript does not establish an independent auxiliary state. The
+[common-hint example](split-bell-hints.md) instead delivers the same explicit
+classical hint to both provers. Its optimal score uses an analytic bound with
+additional assumptions, not an optimization performed by replay.
 
 ## Wires, dispatch, and the checked quantity
 

@@ -6,7 +6,7 @@ import pytest
 from nonlocalgames import Scenario
 from nonlocalgames.cli import main
 from nonlocalgames.protocols import quadratic_wire
-from nonlocalgames.protocols.fermion_reference import reference_arena
+from nonlocalgames.protocols.fermion_reference import ReadoutContext, balanced_strategy_target, reference_arena
 from nonlocalgames.protocols.quadratic_wire import TARGET_SCHEMA, target_from_dict, target_id
 from nonlocalgames.protocols.serialization import arena_to_dict
 from nonlocalgames.protocols.wiring import WiringArena
@@ -87,8 +87,9 @@ def test_score_replays_the_existing_target_wire_not_a_supplied_receipt(tmp_path,
 
 
 @pytest.mark.parametrize("variant", ["oversized", "wrong_alphabets", "wrong_routes"])
-def test_score_rejects_unrelated_arenas_before_decoding_probabilities(
-        variant, tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize("command", ["calibrate", "score"])
+def test_rejects_unrelated_arenas_before_decoding_probabilities(
+        command, variant, tmp_path, capsys, monkeypatch):
     ref = reference_arena()
     if variant == "oversized":
         arena = WiringArena(Scenario((1,), (65_536,)), ((0,),))
@@ -110,13 +111,13 @@ def test_score_rejects_unrelated_arenas_before_decoding_probabilities(
 
     monkeypatch.setattr(quadratic_wire, "scalar_from_pair", must_not_decode)
     with pytest.raises(SystemExit) as err:
-        main(["fermion-reference", "score", str(path)])
+        main(["fermion-reference", command, str(path)])
     capture = capsys.readouterr()
     assert err.value.code == 2 and not capture.out
     assert "reference five routes and question/answer alphabets" in capture.err
 
 
-@pytest.mark.parametrize("command", ["check", "score"])
+@pytest.mark.parametrize("command", ["check", "score", "calibrate"])
 def test_unrepresentable_file_byte_limit_is_a_usage_error(command, tmp_path, capsys):
     path = tmp_path / "valid.json"
     main(["fermion-reference", "target"])
@@ -126,3 +127,41 @@ def test_unrepresentable_file_byte_limit_is_a_usage_error(command, tmp_path, cap
     capture = capsys.readouterr()
     assert err.value.code == 2 and not capture.out
     assert "--max-file-bytes limit is too large" in capture.err
+
+def test_calibrate_replays_one_shared_witness_or_explains_joint_failure(tmp_path, capsys):
+    path = tmp_path / "target.json"
+    calibrated = balanced_strategy_target(swap_sign_labels=[
+        ReadoutContext(receiver=1, incoming_sender=0, question=1)])
+    data = quadratic_wire.target_to_dict(calibrated)
+    data["branches"].reverse()
+    data["arena"]["routes"].reverse()
+    path.write_text(json.dumps(data))
+    main(["fermion-reference", "calibrate", str(path)])
+    record = json.loads(capsys.readouterr().out)
+    assert record["schema"] == "nonlocalgames.five_route_calibration.v1"
+    assert record["target_id"] == target_id(calibrated)
+    assert record["compatible"] and record["conflict"] is None and record["statistics"] == "fermionic"
+    swaps = tuple(ReadoutContext(**view) for view in record["swap_sign_labels"])
+    assert balanced_strategy_target(statistics=record["statistics"], swap_sign_labels=swaps) == calibrated
+    main(["fermion-reference", "calibrate", str(path), "--statistics", "ordinary_tensor"])
+    incompatible = capsys.readouterr().out
+    report = json.loads(incompatible)
+    assert not report["compatible"] and report["statistics"] == "ordinary_tensor"
+    assert report["swap_sign_labels"] is report["equal_view_marginal_conflict"] is None
+    assert report["conflict"]["kind"] == "inconsistent_parities" and report["conflict"]["equations"]
+    assert all(r["swap_sign_labels"] is not None for r in report["by_route"])
+    # Array ordering in the input does not change the witness/diagnostic.
+    path.write_text(json.dumps(quadratic_wire.target_to_dict(calibrated)))
+    main(["fermion-reference", "calibrate", str(path), "--statistics", "ordinary_tensor"])
+    assert capsys.readouterr().out == incompatible
+
+    for flags in (["--max-file-bytes", "10"], ["--max-scalar-bits", "1"]):
+        with pytest.raises(SystemExit) as err:
+            main(["fermion-reference", "calibrate", str(path), *flags])
+        assert err.value.code == 2 and not capsys.readouterr().out
+    data["branches"][0]["probabilities"][0] = ["1", "0"]  # invalid unscored row
+    for invalid in (data, report):
+        path.write_text(json.dumps(invalid))
+        with pytest.raises(SystemExit) as err:
+            main(["fermion-reference", "calibrate", str(path)])
+        assert err.value.code == 2 and not capsys.readouterr().out

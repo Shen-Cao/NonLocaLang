@@ -12,6 +12,7 @@ python -m nonlocalgames fermion-reference check output/fermion/target.json
 python -m nonlocalgames fermion-reference check output/fermion/target.json --statistics ordinary_tensor
 python -m nonlocalgames fermion-reference check output/fermion/target.json --statistics fermionic_even_pair
 python -m nonlocalgames fermion-reference score output/fermion/target.json
+python -m nonlocalgames fermion-reference calibrate output/fermion/target.json --statistics ordinary_tensor
 ```
 
 The default `check` compares the data with the specified single-mode fermionic
@@ -116,6 +117,72 @@ output swaps, not a solver for general preparations or POVMs. Sharing the
 keys matters: if a party were told the route, an ordinary tensor strategy
 could reproduce even the single-mode table by flipping only B in AB, C in
 AC and B in BC at that party's question 1. These are not allowed local keys.
+
+## Can one calibration reproduce all five routes?
+
+`fermion-reference calibrate FILE --statistics MODEL` decides a larger question
+than `check`, but still for a **fixed family**: the named balanced preparations
+and projectors, with any deterministic swap of `1+` and `1-` for each of the
+18 local contexts. These are not route-specific switches. The decision uses
+all 2,560 unconditional probabilities, not only the contrasts used by `score`.
+
+```python
+from nonlocalgames.protocols.fermion_reference import balanced_strategy_target, reference_target
+from nonlocalgames.protocols.five_route_calibration import assess_five_route_calibration
+
+target = reference_target(statistics="fermionic")
+fit = assess_five_route_calibration(target, statistics="ordinary_tensor")
+assert all(r.swap_sign_labels is not None for r in fit.by_route)
+assert not fit.compatible and fit.equal_view_conflict is None
+
+fit = assess_five_route_calibration(target, statistics="fermionic")
+assert fit.compatible
+assert balanced_strategy_target(statistics=fit.statistics, swap_sign_labels=fit.swap_sign_labels) == target
+```
+
+For the single-mode target the ordinary and even-packet controls can each
+match **every route separately**, but neither can match all five with one
+allowed calibration. This conclusion need not show up in the raw score: swap
+B's two sign labels when B receives A's port at question 1 in the single-mode
+target and its score falls to `1/5`, below the `3/5` ordinary sign-swap cap.
+It still admits no shared ordinary calibration (otherwise undoing that allowed
+swap would give one for the unswapped single-mode target).
+
+**How to read and verify the report.** Exit 0 means that the decision ran.
+`compatible` refers only to the named fixed family. An empty list of swaps
+is the identity witness; `null` means no witness. A positive joint witness is
+checked by rerunning the physical evaluator on all five routes. The `by_route`
+witnesses may differ on shared views and cannot simply be combined. When
+several assignments fit, the report returns one, not a unique calibration.
+
+For each of the 40 route/question rows, enumerate the eight choices of whether
+to swap each receiver's two sign labels. Compare **all 64** output coefficients
+in the permuted reference row with the supplied row, using exact `Q(√2)`
+equality. A nonempty matching set is a translate of the subgroup of swaps
+which leave the reference row unchanged: composing relabelings XORs their
+bits. Thus the set is exactly characterized by its constant XOR parities.
+Express each of these parities on the *shared* context bits and eliminate over
+GF(2). There is no optimizer, tolerance or truncated strategy search.
+
+- `unmatched_row`: try all eight swaps at the named route and questions;
+  none gives that target row.
+- `inconsistent_parities`: for each listed equation, check that every swap
+  matching its row has the required XOR on the listed contexts. When these
+  equations are XORed together every context occurs an even number of times,
+  while the right sides XOR to 1. That rules out a common assignment.
+- `equal_view_marginal_conflict` is a **separate necessary test**: if a receiver
+  holds the same two ports with the same reduced state and uses the same local
+  measurement on its question, its marginal probabilities must agree in both
+  routes. A non-null report gives two exact probabilities witnessing a difference.
+  A null report says only that this test found no difference, **not** that a
+  general shared strategy exists. In particular it is null for the single-mode
+  vs. ordinary example above.
+
+The same file/arena/scalar bounds and exact target validation as for `score`
+apply on input. Malformed or over-budget inputs are errors, not incompatibility
+verdicts. No result here fits arbitrary preparations, mixtures of calibrations,
+continuous changes to the projectors, or general ordinary/fermionic models;
+it does not establish a self-test or handle finite-sample frequencies.
 
 ## Five-route raw score
 

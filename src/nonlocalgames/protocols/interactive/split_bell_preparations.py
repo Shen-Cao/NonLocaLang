@@ -7,9 +7,9 @@ from ...quantum.exact import ExactBudget, RationalMatrix, verify_psd_complex
 from ...quantum.exact.algebra import add, kron, scale
 from ...quantum.exact.budgets import bounded_dimension
 from ...quantum.exact.scalars import exact_scalar
-from ._bell import BELL_PROJECTORS
+from ._bell import BELL_PROJECTORS, split_bell_xor_test
 from .model import (
-    BobMove, Continuation, FirstMove, KrausTerm, PrivateCase, Scalar, TwoProverProtocol,
+    BobMove, FirstMove, KrausTerm, PrivateCase, Scalar, TwoProverProtocol,
     TwoProverStrategy,
 )
 
@@ -41,13 +41,10 @@ def _fixture(resources, readout):
     alice = FirstMove(0, tuple((KrausTerm(1, projector),) for projector in effects))
     strategy = TwoProverStrategy((alice,), (BobMove(0, effects),))
 
-    no, yes = RationalMatrix(((0,),)), RationalMatrix(((1,),))
     cases = []
     for t, (bell, resource) in enumerate(zip(BELL_PROJECTORS, resources, strict=True)):
         state = _swap_middle(kron(bell, resource))
-        follow = tuple(Continuation(0, tuple(yes if (a ^ b) == t else no for b in range(4)))
-                       for a in range(4))
-        cases.append(PrivateCase(Fraction(1, 4), 0, state, follow))
+        cases.append(PrivateCase(Fraction(1, 4), 0, state, split_bell_xor_test(t, 0)))
     return TwoProverProtocol(reference_dimension=1, alice_dimension=4, bob_dimension=4,
                              cases=tuple(cases)), strategy
 

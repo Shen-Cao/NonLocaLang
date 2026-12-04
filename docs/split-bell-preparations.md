@@ -128,7 +128,9 @@ coefficients are 1/√2). Each M_t is a nonnegative sum of such product
 projectors, so tr(P_t M_t) ≤ tr(M_t)/2. Uniform success is therefore at most
 (1/8) Σ_t tr(M_t) = tr(I₄)/8 = **1/2**. The unlinked local-Z example attains
 it. This bound uses independence to obtain *one* effective POVM for all four
-inputs; the phase-linked control does not meet that premise for e>0.
+inputs; the phase-linked control does not meet that premise for e>0. If the
+verifier explicitly delivers the same classical hint to both parties, the
+[common-hint controls](split-bell-hints.md) give the tight posterior bound.
 
 Run the leaf, marginal, and product-preparation checks with:
 

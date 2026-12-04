@@ -89,10 +89,16 @@ the Type-3 mean (10 + 14/2)/24 = 17/24. Equal scores do not equate the
 verifiers: on a moved index the first control delivers g(i), the second i.
 
 Computational-basis dephasing preserves **all** the canonical answer laws:
-this slice does not witness input coherence or entanglement. The sampled
-role, unrestricted answer sets, repetition and asymptotic regime of the paper
-are not reproduced. There is no search over circuits, depth bound, robustness
-result or soundness certificate. To rerun the full case/leaf checks:
+this slice does not witness input coherence or entanglement. For a separate
+experiment on the same two-bit Type 2 preparation, see the
+[trusted Type 2 readouts](type2-diagnostics.md): Hadamard XOR statistics expose
+changes in the preparation, and calibrated parity-preserving readouts recover
+its target fidelity. These readouts do not enter the game score.
+
+The sampled role, unrestricted answer sets, repetition and asymptotic regime
+of the paper are not reproduced. There is no search over circuits, depth
+bound, robustness result or soundness certificate. To rerun the full case/leaf
+checks:
 
 ```sh
 python -m pytest -q tests/protocols/interactive/test_hypercube.py

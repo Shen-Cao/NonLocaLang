@@ -118,3 +118,7 @@ magic-square gap claims. The optional independent command
 checks the three reference constructions with standard-library `Rational{BigInt}`
 arithmetic. It is a cross-check, not a Julia optimization adapter or a mandatory
 runtime dependency.
+
+For same-size rational witnesses with very different strict advantages, see the
+[paired coupled tilted Bell fixtures](coupled-tilted.md). The raw evidence can be
+exported and replayed with the standard claim CLI; no numerical solver is needed.

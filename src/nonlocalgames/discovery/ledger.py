@@ -27,6 +27,7 @@ from .run_manifest import replay_budget, validate_manifest
 __all__ = [
     'Ledger', 'Occurrence', 'QuestionRecord', 'QuestionStatus', 'RunArchive', 'VerifiedFact',
     'join_occurrences', 'ledger_to_dict', 'ledger_to_json', 'load_ledger', 'question_to_dict',
+    'run_to_dict',
 ]
 
 
@@ -310,6 +311,51 @@ class Ledger:
             raise KeyError(claim_id)
         return self.questions[i]
 
+    def search(
+        self, *, claim_id: str | None = None, verifier_id: str | None = None,
+        status: QuestionStatus | str | None = None, run_id: str | None = None,
+        missing_from: str | None = None, min_runs: int = 1,
+    ) -> tuple[QuestionRecord, ...]:
+        """Select whole joined questions in claim-ID order; all filters are conjunctive.
+
+        IDs match exactly. run_id selects an observing run, not necessarily a
+        supporting proof. If also given, verifier_id must match an occurrence
+        or fact from that run, including either side of a verifier-ID conflict.
+        status is the resolution across *all* supplied runs. missing_from selects
+        a scheduled but unrecorded point in that run, and min_runs counts distinct
+        observing runs. An unseen ID gives no matches, not a mathematical verdict.
+        """
+        status = None if status is None else QuestionStatus(status)
+        for name, value in (('claim_id', claim_id), ('verifier_id', verifier_id),
+                            ('run_id', run_id), ('missing_from', missing_from)):
+            if value is not None and not isinstance(value, str):
+                raise TypeError(f'{name} must be a string')
+        if type(min_runs) is not int or min_runs < 1:
+            raise ValueError('min_runs must be a positive integer')
+        candidates = self.questions
+        if claim_id is not None:
+            try:
+                candidates = (self.resolve(claim_id),)
+            except KeyError:
+                return ()
+
+        def matches(q):
+            if status is not None and q.status != status:
+                return False
+            if len(q.coverage_runs) < min_runs or (run_id is not None and run_id not in q.coverage_runs):
+                return False
+            if missing_from is not None and missing_from not in q.missing_runs:
+                return False
+            if verifier_id is None or verifier_id == q.verifier_id:
+                return True
+            # A mismatched identity is a conflict, not a reason to hide the
+            # question from a lookup by either constituent verifier.
+            return q.verifier_id is None and any(
+                entry.verifier_id == verifier_id and (run_id is None or entry.run_id == run_id)
+                for group in (q.occurrences, q.facts) for entry in group)
+
+        return tuple(q for q in candidates if matches(q))
+
     @property
     def summary(self) -> dict:
         """Count runs, origins, completed replays and every question status."""
@@ -372,16 +418,20 @@ def question_to_dict(question: QuestionRecord) -> dict:
     }
 
 
+def run_to_dict(run: RunArchive) -> dict:
+    """Encode the path-independent coverage of one input archive."""
+    return {
+        'run_id': run.run_id, 'family': run.family, 'schema': run.schema, 'steps': run.steps,
+        'member_count': run.member_count, 'complete': run.complete,
+        'missing_member_indices': list(run.missing_member_indices),
+    }
+
+
 def ledger_to_dict(ledger: Ledger) -> dict:
     """Encode a path-independent v1 ledger with occurrences and facts nested by claim."""
     return {
         'schema': 'nonlocalgames.evidence_ledger.v1', 'summary': ledger.summary,
-        'runs': [
-            {'run_id': r.run_id, 'family': r.family, 'schema': r.schema, 'steps': r.steps,
-             'member_count': r.member_count, 'complete': r.complete,
-             'missing_member_indices': list(r.missing_member_indices)}
-            for r in ledger.runs
-        ],
+        'runs': [run_to_dict(r) for r in ledger.runs],
         'questions': [question_to_dict(q) for q in ledger.questions],
     }
 
@@ -461,10 +511,9 @@ def _load_observation(manifest, k, record, limit):
     if limit is None:
         game, _ = _weighted_record.validate_member_binding(manifest, k, record)
         if record['generation_error'] is None:
-            _weighted_record.check_screen_shape(record['screen'], manifest)
             budget = _weighted_record.admission_budget(manifest)
             artifacts = (evidence_from_dict(raw, max_bytes=budget.max_artifact_bytes) for raw in record['evidence'])
-            _weighted_record.validate_observed_assessment(record, artifacts, game=game, budget=budget)
+            _weighted_record.validate_observed_assessment(manifest, record, artifacts, game=game, budget=budget)
     else:
         result, review = _weighted_record.verify_member_assessment(
             manifest, k, record, limit, preserve_incomplete=True)
@@ -509,19 +558,29 @@ def _read_member(directory, manifest, k, limit):
 def load_ledger(
     paths: Iterable[str | PathLike[str]] | str | PathLike[str],
     replay: bool = True, budget: VerificationBudget | None = None,
+    *, max_members: int | None = None,
 ) -> Ledger:
     """Load weighted CHSH archives and replay each observed member by default.
 
     With replay disabled, check checkpoint identities, evidence envelopes and
-    receipt bindings, and keep the archived verdicts and screen observations.
-    Only completed verifier assessments supply facts. Each archive's recorded
-    verification limits bound the caller's budget. Read stable archive directories
-    with a complete manifest and zero or more consecutive member checkpoints.
+    receipt/screen consistency, and keep the archived verdicts and screen
+    observations. budget is only for replay and cannot be supplied in observation
+    mode. Only completed verifier assessments supply facts. Each archive's
+    recorded verification limits bound the caller's budget. Read stable archive
+    directories with a complete manifest and zero or more consecutive member
+    checkpoints.
+    max_members optionally bounds the total recorded members across the supplied
+    archives. Exceeding it rejects the request before opening a member file;
+    it does not truncate evidence or produce a partial resolution.
     """
     if not isinstance(replay, bool):
         raise TypeError('replay must be a Boolean')
     if budget is not None and not isinstance(budget, VerificationBudget):
         raise TypeError('Expected VerificationBudget for replay')
+    if budget is not None and not replay:
+        raise ValueError('budget requires replay=True')
+    if max_members is not None and (type(max_members) is not int or max_members < 0):
+        raise ValueError('max_members must be a nonnegative integer')
     if isinstance(paths, (str, PathLike)):
         paths = (paths,)
     archives = {}
@@ -540,8 +599,15 @@ def load_ledger(
         except _ARCHIVE_ERRORS as error:
             raise _archive_error(error, f'run_id={run_id}') from error
         runs.append(RunArchive(run_id, manifest['family'], manifest['schema'], manifest['steps'], count))
+    total = sum(run.member_count for run in runs)
+    if max_members is not None and total > max_members:
+        raise EvidenceError(ExecutionStatus.BUDGET_EXCEEDED,
+                            f'{total} recorded members exceed max_members={max_members}')
+
+    for run in runs:
+        directory, manifest = archives[run.run_id]
         limit = replay_budget(manifest, budget) if replay else None
-        for k in range(count):
+        for k in range(run.member_count):
             occurrence, fact = _read_member(directory, manifest, k, limit)
             occurrences.append(occurrence)
             if fact is not None:

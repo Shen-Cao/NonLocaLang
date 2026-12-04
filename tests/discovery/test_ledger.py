@@ -128,6 +128,39 @@ def test_observation_only_never_replays_or_promotes_receipts(archives, monkeypat
         assert question.facts == question.supporting_facts == question.verified_evidence == ()
 
 
+def test_observation_mode_rejects_replay_budget():
+    with pytest.raises(ValueError, match='budget requires replay=True'):
+        load_ledger([], replay=False, budget=VerificationBudget(max_strategies=1))
+
+
+def test_search_selects_whole_joined_questions_by_exact_identity(archives):
+    ledger = load_ledger(archives)
+    q = _at(ledger, Fraction(1, 4))
+    # The coarse run observed this point, but only the fine run proved it.
+    coarse_id = _read(archives[1] / 'manifest.json')['run_id']
+    assert q.supporting_facts and all(f.run_id != coarse_id for f in q.supporting_facts)
+    filters = dict(claim_id=q.claim_id, verifier_id=q.verifier_id, run_id=coarse_id,
+                   status='proved', min_runs=2)
+    assert ledger.search(**filters) == (q,)
+    assert ledger.search(**filters)[0] is q
+    assert ledger.search(**dict(filters, status='unknown')) == ()
+    assert ledger.search(**dict(filters, claim_id=q.claim_id[:-1])) == ()
+    assert ledger.search(**dict(filters, verifier_id=q.verifier_id[:-1])) == ()
+    assert ledger.search(missing_from=coarse_id) == ()
+    assert ledger.search(run_id='unseen') == ()
+    assert ledger.search(min_runs=3) == ()
+    assert ledger.search() == ledger.questions
+    assert ledger.search(status='proved') == tuple(x for x in ledger.questions if x.status == 'proved')
+    for invalid in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match='min_runs'):
+            ledger.search(min_runs=invalid)
+    with pytest.raises(ValueError):
+        ledger.search(status='completed')
+    for field in ('claim_id', 'verifier_id', 'run_id', 'missing_from'):
+        with pytest.raises(TypeError, match=field):
+            ledger.search(**{field: False})
+
+
 def _synthetic(run_id, truth, *, claim_id='claim', verifier_id='verifier'):
     identity = dict(claim_id=claim_id, verifier_id=verifier_id, run_id=run_id,
                     member_id='member-' + run_id)
@@ -207,6 +240,20 @@ def test_equal_parameters_do_not_merge_distinct_claims_or_hide_provenance_confli
     assert within_origin.reason == 'verifier_id_mismatch'
 
 
+def test_verifier_filter_keeps_conflicts_and_requires_a_matching_origin_in_the_selected_run():
+    a, proof = _synthetic('a', TruthStatus.PROVED, verifier_id='v1')
+    b, other = _synthetic('b', TruthStatus.UNKNOWN, verifier_id='v2')
+    # Test the pure join defensively, not an assertion that these bindings
+    # could pass admission as raw weighted CHSH archives.
+    facts = (proof, replace(other, verifier_id='v3'))
+    ledger = Ledger((), (a, b), facts, join_occurrences((a, b), facts))
+    conflict, = ledger.questions
+    for verifier, run in (('v1', 'a'), ('v2', 'b'), ('v3', 'b')):
+        assert ledger.search(verifier_id=verifier, run_id=run, status='conflict') == (conflict,)
+        assert ledger.search(verifier_id=verifier, run_id='b' if run == 'a' else 'a') == ()
+    assert ledger.search(verifier_id='unseen') == ()
+
+
 def test_partial_and_empty_prefix_only_miss_questions_on_their_own_grid(archives, tmp_path):
     partial, empty = tmp_path / 'partial', tmp_path / 'empty'
     run_weighted_chsh(partial, steps=4, grid_denominator=3, screen=False, max_new=2)
@@ -228,6 +275,25 @@ def test_partial_and_empty_prefix_only_miss_questions_on_their_own_grid(archives
     assert q.coverage_runs == (fine_id,)
     assert q.missing_runs == tuple(sorted((partial_id, empty_id)))
     assert _at(ledger, Fraction(3, 4)).missing_runs == (partial_id,)
+    assert {o.p for q in ledger.search(missing_from=empty_id, run_id=partial_id)
+            for o in q.occurrences} == {Fraction(0)}
+    assert {o.p for q in ledger.search(missing_from=partial_id) for o in q.occurrences} == {
+        Fraction(1, 2), Fraction(3, 4), Fraction(1)}
+    assert not ledger.search(run_id=empty_id)
+
+
+@pytest.mark.parametrize('replay', [False, True])
+def test_total_member_budget_rejects_before_reading_any_member(archives, monkeypatch, replay):
+    from nonlocalgames.discovery import ledger
+
+    assert len(load_ledger(archives, replay=replay, max_members=10).occurrences) == 10
+    monkeypatch.setattr(ledger, '_read_member', lambda *a: pytest.fail('unexpected member read'))
+    with pytest.raises(EvidenceError, match='10 recorded members exceed max_members=9') as caught:
+        load_ledger(archives, replay=replay, max_members=9)
+    assert caught.value.issue.code == ExecutionStatus.BUDGET_EXCEEDED
+    for value in (True, -1, 1.5):
+        with pytest.raises(ValueError, match='max_members'):
+            load_ledger(archives, replay=replay, max_members=value)
 
 
 def test_generation_failure_records_replay_execution_without_creating_a_fact(tmp_path):
